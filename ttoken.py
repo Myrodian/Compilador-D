@@ -62,7 +62,10 @@ class TOKEN(IntEnum):
 
     # Controle do analisador
     EOF = 49
-    ERRO = 50           
+    ERRO = 50
+
+    # Tipo interno do semantico: resultado das comparacoes (o lexico nunca gera)
+    BOOLEAN = 51
 
 
     @classmethod
@@ -122,7 +125,9 @@ class TOKEN(IntEnum):
             48: ".",
             
             49: "<eof>",
-            50: "erro"
+            50: "erro",
+
+            51: "boolean"
         }
 
         return nomes[token]
@@ -178,31 +183,44 @@ class TOKEN(IntEnum):
         
     @classmethod
     def tabelaOperacoes(cls):
+        # chave: frozenset com o operador e os operandos, cada operando como (tipo, ehLista)
+        # valor: (tipo, ehLista) do resultado
+        # o frozenset não guarda ordem nem repetição: "f - i" e "i - f" têm a mesma chave,
+        # e "x - x" tem a mesma chave de "-x"; aqui isso não dá problema porque o
+        # resultado é o mesmo nos dois casos
         return {
-            # operações aritméticas
+            # operações aritméticas: int com int
             frozenset({(TOKEN.INT, False), TOKEN.SOMA, (TOKEN.INT, False)}): (TOKEN.INT, False),
             frozenset({(TOKEN.INT, False), TOKEN.SUBTRACAO, (TOKEN.INT, False)}): (TOKEN.INT, False),
             frozenset({(TOKEN.INT, False), TOKEN.MULTIPLICACAO, (TOKEN.INT, False)}): (TOKEN.INT, False),
             frozenset({(TOKEN.INT, False), TOKEN.DIVISAO, (TOKEN.INT, False)}): (TOKEN.FLOAT, False),
+            frozenset({(TOKEN.INT, False), TOKEN.DIV, (TOKEN.INT, False)}): (TOKEN.INT, False),
             frozenset({(TOKEN.INT, False), TOKEN.MOD, (TOKEN.INT, False)}): (TOKEN.INT, False),
+
+            # operações aritméticas: com float o resultado é float (div e mod só valem para int)
             frozenset({(TOKEN.FLOAT, False), TOKEN.SOMA, (TOKEN.FLOAT, False)}): (TOKEN.FLOAT, False),
+            frozenset({(TOKEN.FLOAT, False), TOKEN.SUBTRACAO, (TOKEN.FLOAT, False)}): (TOKEN.FLOAT, False),
+            frozenset({(TOKEN.FLOAT, False), TOKEN.MULTIPLICACAO, (TOKEN.FLOAT, False)}): (TOKEN.FLOAT, False),
+            frozenset({(TOKEN.FLOAT, False), TOKEN.DIVISAO, (TOKEN.FLOAT, False)}): (TOKEN.FLOAT, False),
             frozenset({(TOKEN.FLOAT, False), TOKEN.SOMA, (TOKEN.INT, False)}): (TOKEN.FLOAT, False),
+            frozenset({(TOKEN.FLOAT, False), TOKEN.SUBTRACAO, (TOKEN.INT, False)}): (TOKEN.FLOAT, False),
             frozenset({(TOKEN.FLOAT, False), TOKEN.MULTIPLICACAO, (TOKEN.INT, False)}): (TOKEN.FLOAT, False),
             frozenset({(TOKEN.FLOAT, False), TOKEN.DIVISAO, (TOKEN.INT, False)}): (TOKEN.FLOAT, False),
 
             # operações de concatenação
             frozenset({(TOKEN.STRING, False), TOKEN.SOMA, (TOKEN.STRING, False)}): (TOKEN.STRING, False),
+            frozenset({(TOKEN.STRING, True), TOKEN.SOMA, (TOKEN.STRING, False)}): (TOKEN.STRING, True),
             frozenset({(TOKEN.STRING, True), TOKEN.SOMA, (TOKEN.STRING, True)}): (TOKEN.STRING, True),
             frozenset({(TOKEN.INT, True), TOKEN.SOMA, (TOKEN.INT, True)}): (TOKEN.INT, True),
             frozenset({(TOKEN.FLOAT, True), TOKEN.SOMA, (TOKEN.FLOAT, True)}): (TOKEN.FLOAT, True),
-            frozenset({(TOKEN.BOOLEAN, True), TOKEN.SOMA, (TOKEN.BOOLEAN, True)}): (TOKEN.BOOLEAN, True),
-            frozenset({(None, True), TOKEN.SOMA, (None, True)}): (None, True),
-            frozenset({(None, True), TOKEN.SOMA, (TOKEN.STRING, True)}): (None, True),
-            frozenset({(None, True), TOKEN.SOMA, (TOKEN.INT, True)}): (None, True),
-            frozenset({(None, True), TOKEN.SOMA, (TOKEN.FLOAT, True)}): (None, True),
-            frozenset({(None, True), TOKEN.SOMA, (TOKEN.BOOLEAN, True)}): (None, True),
 
-            # operações relacionais
+            # (None, True) é a lista vazia []: concatenada com outra lista, fica com o tipo da outra
+            frozenset({(None, True), TOKEN.SOMA, (None, True)}): (None, True),
+            frozenset({(None, True), TOKEN.SOMA, (TOKEN.STRING, True)}): (TOKEN.STRING, True),
+            frozenset({(None, True), TOKEN.SOMA, (TOKEN.INT, True)}): (TOKEN.INT, True),
+            frozenset({(None, True), TOKEN.SOMA, (TOKEN.FLOAT, True)}): (TOKEN.FLOAT, True),
+
+            # operações relacionais: int e float se comparam entre si
             frozenset({(TOKEN.INT, False), TOKEN.IGUAL, (TOKEN.INT, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.INT, False), TOKEN.DIFERENTE, (TOKEN.INT, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.INT, False), TOKEN.MENOR, (TOKEN.INT, False)}): (TOKEN.BOOLEAN, False),
@@ -215,15 +233,20 @@ class TOKEN(IntEnum):
             frozenset({(TOKEN.FLOAT, False), TOKEN.MENOR_IGUAL, (TOKEN.FLOAT, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.FLOAT, False), TOKEN.MAIOR, (TOKEN.FLOAT, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.FLOAT, False), TOKEN.MAIOR_IGUAL, (TOKEN.FLOAT, False)}): (TOKEN.BOOLEAN, False),
-            frozenset({(TOKEN.STRING, False), TOKEN.IGUAL, (TOKEN.STRING, False)}): (TOKEN.BOOLEAN, False),
-            frozenset({(TOKEN.STRING, False), TOKEN.DIFERENTE, (TOKEN.STRING, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.INT, False), TOKEN.IGUAL, (TOKEN.FLOAT, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.INT, False), TOKEN.DIFERENTE, (TOKEN.FLOAT, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.INT, False), TOKEN.MENOR, (TOKEN.FLOAT, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.INT, False), TOKEN.MENOR_IGUAL, (TOKEN.FLOAT, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.INT, False), TOKEN.MAIOR, (TOKEN.FLOAT, False)}): (TOKEN.BOOLEAN, False),
+            frozenset({(TOKEN.INT, False), TOKEN.MAIOR_IGUAL, (TOKEN.FLOAT, False)}): (TOKEN.BOOLEAN, False),
+
+            # string e boolean só comparam igualdade
+            frozenset({(TOKEN.STRING, False), TOKEN.IGUAL, (TOKEN.STRING, False)}): (TOKEN.BOOLEAN, False),
+            frozenset({(TOKEN.STRING, False), TOKEN.DIFERENTE, (TOKEN.STRING, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.BOOLEAN, False), TOKEN.IGUAL, (TOKEN.BOOLEAN, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.BOOLEAN, False), TOKEN.DIFERENTE, (TOKEN.BOOLEAN, False)}): (TOKEN.BOOLEAN, False),
+
+            # operações lógicas
             frozenset({(TOKEN.BOOLEAN, False), TOKEN.AND, (TOKEN.BOOLEAN, False)}): (TOKEN.BOOLEAN, False),
             frozenset({(TOKEN.BOOLEAN, False), TOKEN.OR, (TOKEN.BOOLEAN, False)}): (TOKEN.BOOLEAN, False),
 
@@ -234,13 +257,10 @@ class TOKEN(IntEnum):
             frozenset({TOKEN.SUBTRACAO, (TOKEN.FLOAT, False)}): (TOKEN.FLOAT, False),
             frozenset({TOKEN.NOT, (TOKEN.BOOLEAN, False)}): (TOKEN.BOOLEAN, False),
 
-            # valores hardcoded
+            # literais de lista [ ... ]: a chave é o conjunto dos tipos dos elementos
+            frozenset(): (None, True),
             frozenset([(TOKEN.INT, False)]): (TOKEN.INT, True),
             frozenset([(TOKEN.FLOAT, False)]): (TOKEN.FLOAT, True),
             frozenset([(TOKEN.STRING, False)]): (TOKEN.STRING, True),
-            frozenset([(TOKEN.TRUE, False)]): (TOKEN.BOOLEAN, False),
             frozenset([(TOKEN.INT, False), (TOKEN.FLOAT, False)]): (TOKEN.FLOAT, True),
-
-            frozenset({(TOKEN.STRING, False), TOKEN.SOMA, (TOKEN.STRING, False)}): (TOKEN.STRING, False),
-            frozenset({(TOKEN.STRING, True), TOKEN.SOMA, (TOKEN.STRING, False)}): (TOKEN.STRING, True),
-        } 
+        }

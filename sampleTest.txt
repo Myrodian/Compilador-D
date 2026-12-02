@@ -6,8 +6,10 @@ int Soma(int A, int B) {
 
 void Principal() {
     int X = 10;
-    int Y = 20 = 21 + - 12;
+    int Y = 21 = 34jggjhg vhjgj 64645 + 12;
     int Z;
+
+     5; 7; 9; 8=99;
 
     Z = Soma(X, Y);
 
